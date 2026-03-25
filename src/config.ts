@@ -12,9 +12,8 @@ export const MOVE_COOLDOWN_MS = 120;
 export const DRILL_BASE_TIME_MS = 400;
 
 export const FUEL_MAX_BASE = 100;
-export const FUEL_COST_MOVE = 0.3;
-export const FUEL_COST_DRILL = 0.5;
-export const FUEL_COST_THRUST_PER_SEC = 12;
+export const FUEL_DRAIN_PER_SEC = 1.5;
+export const FUEL_THRUST_EXTRA_PER_SEC = 6;
 export const FUEL_PRICE_PER_UNIT = 1;
 
 export const HULL_MAX_BASE = 100;

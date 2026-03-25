@@ -10,9 +10,8 @@ import {
   MOVE_SPEED,
   MOVE_COOLDOWN_MS,
   DRILL_BASE_TIME_MS,
-  FUEL_COST_MOVE,
-  FUEL_COST_DRILL,
-  FUEL_COST_THRUST_PER_SEC,
+  FUEL_DRAIN_PER_SEC,
+  FUEL_THRUST_EXTRA_PER_SEC,
   FALL_DAMAGE_PER_TILE,
   LAVA_DPS,
 } from "../config";
@@ -93,6 +92,8 @@ export class PlayerController {
   }
 
   update(delta: number): void {
+    this.drainFuel(delta);
+
     if (this.isDrilling) {
       this.updateDrilling(delta);
       return;
@@ -107,6 +108,15 @@ export class PlayerController {
     this.checkLava(delta);
     this.updateSpritePosition();
     this.updateDepthRecord();
+  }
+
+  private drainFuel(delta: number): void {
+    if (this.stats.fuel <= 0) return;
+    const dt = delta / 1000;
+    const upPressed = this.cursors.up.isDown || this.wasd.up.isDown;
+    let rate = FUEL_DRAIN_PER_SEC;
+    if (upPressed) rate += FUEL_THRUST_EXTRA_PER_SEC;
+    this.stats.fuel = Math.max(0, this.stats.fuel - rate * dt);
   }
 
   private handleMovement(delta: number): void {
@@ -127,14 +137,12 @@ export class PlayerController {
         const targetCol = this.gridCol - 1;
         if (targetCol >= 0 && this.canMoveTo(targetCol, this.gridRow)) {
           this.gridCol = targetCol;
-          this.stats.fuel -= FUEL_COST_MOVE;
           this.moveCooldown = cooldown;
         }
       } else if (rightPressed) {
         const targetCol = this.gridCol + 1;
         if (targetCol < WORLD_WIDTH_TILES && this.canMoveTo(targetCol, this.gridRow)) {
           this.gridCol = targetCol;
-          this.stats.fuel -= FUEL_COST_MOVE;
           this.moveCooldown = cooldown;
         }
       }
@@ -142,7 +150,6 @@ export class PlayerController {
 
     if (upPressed && this.stats.fuel > 0) {
       this.velocityY = -MOVE_SPEED * engineEffect;
-      this.stats.fuel -= FUEL_COST_THRUST_PER_SEC * (delta / 1000);
       this.fallDistance = 0;
     }
 
@@ -245,7 +252,6 @@ export class PlayerController {
     const hardness = tileData?.hardness ?? 1;
 
     this.drillTimer = (DRILL_BASE_TIME_MS * hardness) / drillEffect;
-    this.stats.fuel -= FUEL_COST_DRILL;
 
     const tileSprite = this.chunkManager.getTileSpriteAt(col, row);
     if (tileSprite) {
