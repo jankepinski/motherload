@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { WorldGenerator, ChunkData, TileType } from "./WorldGenerator";
+import { WorldGenerator, ChunkData, TileData, TileType } from "./WorldGenerator";
 import {
   TILE_SIZE,
   WORLD_WIDTH_TILES,
@@ -35,10 +35,15 @@ export class ChunkManager {
       }
     }
 
-    for (const [index, entry] of this.loadedChunks) {
+    const toUnload: number[] = [];
+    for (const index of this.loadedChunks.keys()) {
       if (index < minChunk || index > maxChunk) {
-        this.unloadChunk(index, entry);
+        toUnload.push(index);
       }
+    }
+    for (const index of toUnload) {
+      const entry = this.loadedChunks.get(index);
+      if (entry) this.unloadChunk(index, entry);
     }
   }
 
@@ -51,7 +56,7 @@ export class ChunkManager {
     return entry.data[localRow]?.[worldCol]?.type ?? null;
   }
 
-  getTileDataAt(worldCol: number, worldRow: number) {
+  getTileDataAt(worldCol: number, worldRow: number): TileData | null {
     if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
     const chunkIndex = Math.floor(worldRow / CHUNK_HEIGHT_TILES);
     const localRow = worldRow - chunkIndex * CHUNK_HEIGHT_TILES;
@@ -61,6 +66,7 @@ export class ChunkManager {
   }
 
   digTile(worldCol: number, worldRow: number): string | null {
+    if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
     const chunkIndex = Math.floor(worldRow / CHUNK_HEIGHT_TILES);
     const localRow = worldRow - chunkIndex * CHUNK_HEIGHT_TILES;
     const entry = this.loadedChunks.get(chunkIndex);
