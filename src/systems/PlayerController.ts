@@ -7,8 +7,9 @@ import {
   WORLD_WIDTH_TILES,
   CHUNK_HEIGHT_TILES,
   GRAVITY,
-  MOVE_SPEED,
-  MOVE_COOLDOWN_MS,
+  HORIZONTAL_SPEED,
+  THRUST_SPEED,
+  SNAP_SPEED,
   DRILL_BASE_TIME_MS,
   FUEL_DRAIN_PER_SEC,
   FUEL_THRUST_EXTRA_PER_SEC,
@@ -18,6 +19,13 @@ import {
 import { UPGRADES } from "../data/upgrades";
 
 const MAX_FALL_SPEED = TILE_SIZE * 12;
+const WORLD_WIDTH_PX = WORLD_WIDTH_TILES * TILE_SIZE;
+const HALF_TILE = TILE_SIZE / 2;
+const PLAYER_HALF_W = 12;
+
+function colCenterX(col: number): number {
+  return col * TILE_SIZE + HALF_TILE;
+}
 
 export class PlayerController {
   sprite: Phaser.GameObjects.Sprite;
@@ -28,30 +36,32 @@ export class PlayerController {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
 
-  private gridCol = 0;
+  private posX: number;
   private gridRow = -1;
-  private isDrilling = false;
-  private drillTimer = 0;
-  private drillTarget: { col: number; row: number } | null = null;
 
   private velocityY = 0;
   private isGrounded = true;
   private fallDistance = 0;
-  private moveCooldown = 0;
+
+  private isDrilling = false;
+  private drillTimer = 0;
+  private drillTarget: { col: number; row: number } | null = null;
+
+  private isSnapping = false;
+  private snapTargetX = 0;
+  private snapDrillCol = 0;
+  private snapDrillRow = 0;
 
   constructor(scene: Phaser.Scene, stats: PlayerStats, chunkManager: ChunkManager) {
     this.scene = scene;
     this.stats = stats;
     this.chunkManager = chunkManager;
 
-    this.gridCol = Math.floor(WORLD_WIDTH_TILES / 2);
+    const startCol = Math.floor(WORLD_WIDTH_TILES / 2);
+    this.posX = colCenterX(startCol);
     this.gridRow = -1;
 
-    this.sprite = scene.add.sprite(
-      this.gridCol * TILE_SIZE + TILE_SIZE / 2,
-      this.gridRow * TILE_SIZE + TILE_SIZE / 2,
-      "player"
-    );
+    this.sprite = scene.add.sprite(this.posX, this.gridRow * TILE_SIZE + HALF_TILE, "player");
     this.sprite.setDepth(10);
 
     this.cursors = scene.input.keyboard!.createCursorKeys();
@@ -72,7 +82,7 @@ export class PlayerController {
   }
 
   getGridCol(): number {
-    return this.gridCol;
+    return Math.floor(this.posX / TILE_SIZE);
   }
 
   getGridRow(): number {
@@ -85,22 +95,26 @@ export class PlayerController {
 
   teleportToSurface(): void {
     this.gridRow = -1;
-    this.gridCol = Math.floor(WORLD_WIDTH_TILES / 2);
+    this.posX = colCenterX(Math.floor(WORLD_WIDTH_TILES / 2));
     this.velocityY = 0;
     this.fallDistance = 0;
     this.isGrounded = true;
+    this.isSnapping = false;
   }
 
   update(delta: number): void {
     this.drainFuel(delta);
 
-    if (this.isDrilling) {
-      this.updateDrilling(delta);
+    if (this.isSnapping) {
+      this.updateSnap(delta);
+      this.updateSpritePosition();
       return;
     }
 
-    if (this.moveCooldown > 0) {
-      this.moveCooldown -= delta;
+    if (this.isDrilling) {
+      this.updateDrilling(delta);
+      this.updateSpritePosition();
+      return;
     }
 
     this.handleMovement(delta);
@@ -122,6 +136,7 @@ export class PlayerController {
   private handleMovement(delta: number): void {
     if (this.stats.fuel <= 0 && this.gridRow < 0) return;
 
+    const dt = delta / 1000;
     const engineLevel = this.stats.upgradeLevels["engine"] ?? 0;
     const engineEffect = UPGRADES.find((u) => u.id === "engine")!.effectAtLevel(engineLevel);
 
@@ -130,42 +145,102 @@ export class PlayerController {
     const upPressed = this.cursors.up.isDown || this.wasd.up.isDown;
     const downPressed = this.cursors.down.isDown || this.wasd.down.isDown;
 
-    if (this.moveCooldown <= 0 && this.stats.fuel > 0) {
-      const cooldown = MOVE_COOLDOWN_MS / engineEffect;
+    const speed = HORIZONTAL_SPEED * engineEffect;
 
+    if (this.stats.fuel > 0) {
       if (leftPressed) {
-        const targetCol = this.gridCol - 1;
-        if (targetCol >= 0 && this.canMoveTo(targetCol, this.gridRow)) {
-          this.gridCol = targetCol;
-          this.moveCooldown = cooldown;
-        }
+        this.posX -= speed * dt;
       } else if (rightPressed) {
-        const targetCol = this.gridCol + 1;
-        if (targetCol < WORLD_WIDTH_TILES && this.canMoveTo(targetCol, this.gridRow)) {
-          this.gridCol = targetCol;
-          this.moveCooldown = cooldown;
-        }
+        this.posX += speed * dt;
       }
     }
 
+    this.resolveHorizontalCollision();
+
     if (upPressed && this.stats.fuel > 0) {
-      this.velocityY = -MOVE_SPEED * engineEffect;
+      this.velocityY = -THRUST_SPEED * engineEffect;
       this.fallDistance = 0;
     }
 
     if (downPressed && this.isGrounded) {
-      const targetRow = Math.floor(this.gridRow) + 1;
-      if (targetRow >= 0) {
-        const tileType = this.chunkManager.getTileAt(this.gridCol, targetRow);
-        if (tileType !== null && tileType !== TileType.Empty) {
-          this.startDrilling(this.gridCol, targetRow);
+      this.tryInitDrill();
+    }
+  }
+
+  private resolveHorizontalCollision(): void {
+    this.posX = Phaser.Math.Clamp(this.posX, PLAYER_HALF_W, WORLD_WIDTH_PX - PLAYER_HALF_W);
+
+    if (this.gridRow < 0) return;
+
+    const floorRow = Math.floor(this.gridRow);
+    const rows = [floorRow];
+    const ceilRow = Math.ceil(this.gridRow);
+    if (ceilRow !== floorRow) rows.push(ceilRow);
+
+    const leftEdge = this.posX - PLAYER_HALF_W;
+    const rightEdge = this.posX + PLAYER_HALF_W;
+    const leftCol = Math.floor(leftEdge / TILE_SIZE);
+    const rightCol = Math.floor((rightEdge - 0.01) / TILE_SIZE);
+    const centerCol = Math.floor(this.posX / TILE_SIZE);
+
+    if (leftCol < centerCol) {
+      for (const r of rows) {
+        const tile = this.chunkManager.getTileAt(leftCol, r);
+        if (tile !== null && tile !== TileType.Empty) {
+          this.posX = (leftCol + 1) * TILE_SIZE + PLAYER_HALF_W;
+          break;
         }
       }
+    }
+
+    if (rightCol > centerCol) {
+      for (const r of rows) {
+        const tile = this.chunkManager.getTileAt(rightCol, r);
+        if (tile !== null && tile !== TileType.Empty) {
+          this.posX = rightCol * TILE_SIZE - PLAYER_HALF_W;
+          break;
+        }
+      }
+    }
+
+    this.posX = Phaser.Math.Clamp(this.posX, PLAYER_HALF_W, WORLD_WIDTH_PX - PLAYER_HALF_W);
+  }
+
+  private tryInitDrill(): void {
+    if (this.stats.fuel <= 0) return;
+    const col = Math.floor(this.posX / TILE_SIZE);
+    const targetRow = Math.floor(this.gridRow) + 1;
+    if (targetRow < 0) return;
+    const tileType = this.chunkManager.getTileAt(col, targetRow);
+    if (tileType === null || tileType === TileType.Empty) return;
+
+    this.isSnapping = true;
+    this.snapTargetX = colCenterX(col);
+    this.snapDrillCol = col;
+    this.snapDrillRow = targetRow;
+  }
+
+  private updateSnap(delta: number): void {
+    const diff = this.snapTargetX - this.posX;
+    if (Math.abs(diff) < 1) {
+      this.posX = this.snapTargetX;
+      this.isSnapping = false;
+      this.startDrilling(this.snapDrillCol, this.snapDrillRow);
+      return;
+    }
+    const move = SNAP_SPEED * (delta / 1000) * Math.sign(diff);
+    if (Math.abs(move) >= Math.abs(diff)) {
+      this.posX = this.snapTargetX;
+      this.isSnapping = false;
+      this.startDrilling(this.snapDrillCol, this.snapDrillRow);
+    } else {
+      this.posX += move;
     }
   }
 
   private applyGravity(delta: number): void {
     const dt = delta / 1000;
+    const col = this.getGridCol();
 
     if (this.gridRow < -1) {
       this.velocityY += GRAVITY * dt;
@@ -173,7 +248,7 @@ export class PlayerController {
       const proposedRow = this.gridRow + (this.velocityY * dt) / TILE_SIZE;
 
       if (proposedRow >= -1) {
-        const tileBelow = this.chunkManager.getTileAt(this.gridCol, 0);
+        const tileBelow = this.chunkManager.getTileAt(col, 0);
         const groundBelow = tileBelow !== null && tileBelow !== TileType.Empty;
         if (groundBelow) {
           this.gridRow = -1;
@@ -188,7 +263,7 @@ export class PlayerController {
     }
 
     const currentIntRow = Math.floor(this.gridRow);
-    const tileBelow = this.chunkManager.getTileAt(this.gridCol, currentIntRow + 1);
+    const tileBelow = this.chunkManager.getTileAt(col, currentIntRow + 1);
     const groundBelow = tileBelow !== null && tileBelow !== TileType.Empty;
 
     if (groundBelow && this.velocityY >= 0) {
@@ -215,7 +290,7 @@ export class PlayerController {
         const startRow = currentIntRow + 1;
         const endRow = Math.floor(proposedRow) + 1;
         for (let checkRow = startRow; checkRow <= endRow; checkRow++) {
-          const tile = this.chunkManager.getTileAt(this.gridCol, checkRow);
+          const tile = this.chunkManager.getTileAt(col, checkRow);
           if (tile !== null && tile !== TileType.Empty) {
             this.gridRow = checkRow - 1;
             this.land();
@@ -279,7 +354,7 @@ export class PlayerController {
     }
 
     this.gridRow = this.drillTarget.row;
-    this.gridCol = this.drillTarget.col;
+    this.posX = colCenterX(this.drillTarget.col);
     this.isDrilling = false;
     this.drillTarget = null;
     this.velocityY = 0;
@@ -287,23 +362,10 @@ export class PlayerController {
     this.isGrounded = true;
   }
 
-  private canMoveTo(col: number, row: number): boolean {
-    if (row < 0) return true;
-    const floorRow = Math.floor(row);
-    const tile = this.chunkManager.getTileAt(col, floorRow);
-    if (tile !== TileType.Empty && tile !== null) return false;
-
-    const ceilRow = Math.ceil(row);
-    if (ceilRow !== floorRow) {
-      const tile2 = this.chunkManager.getTileAt(col, ceilRow);
-      if (tile2 !== TileType.Empty && tile2 !== null) return false;
-    }
-    return true;
-  }
-
   private checkLava(delta: number): void {
     if (this.gridRow < 0) return;
-    const tile = this.chunkManager.getTileAt(this.gridCol, Math.floor(this.gridRow));
+    const col = this.getGridCol();
+    const tile = this.chunkManager.getTileAt(col, Math.floor(this.gridRow));
     if (tile === TileType.Lava) {
       const radiatorLevel = this.stats.upgradeLevels["radiator"] ?? 0;
       const radiatorEffect = UPGRADES.find((u) => u.id === "radiator")!.effectAtLevel(radiatorLevel);
@@ -312,8 +374,8 @@ export class PlayerController {
   }
 
   private updateSpritePosition(): void {
-    this.sprite.x = this.gridCol * TILE_SIZE + TILE_SIZE / 2;
-    this.sprite.y = this.gridRow * TILE_SIZE + TILE_SIZE / 2;
+    this.sprite.x = this.posX;
+    this.sprite.y = this.gridRow * TILE_SIZE + HALF_TILE;
   }
 
   private updateDepthRecord(): void {

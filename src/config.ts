@@ -7,9 +7,10 @@ export const WORLD_SEED = 42;
 
 export const GRAVITY = 400;
 export const THRUST_FORCE = -500;
-export const MOVE_SPEED = 200;
-export const MOVE_COOLDOWN_MS = 120;
+export const HORIZONTAL_SPEED = 220;
+export const THRUST_SPEED = 260;
 export const DRILL_BASE_TIME_MS = 400;
+export const SNAP_SPEED = 600;
 
 export const FUEL_MAX_BASE = 100;
 export const FUEL_DRAIN_PER_SEC = 1.5;
