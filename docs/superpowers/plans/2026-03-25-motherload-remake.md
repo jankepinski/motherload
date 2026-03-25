@@ -1330,23 +1330,35 @@ git commit -m "feat: add Player entity and PlayerController with movement, drill
 
 ```typescript
 import { PlayerStats } from "../entities/Player";
-import { MINERALS } from "../data/minerals";
+import { MINERALS, getMineralsAtDepth } from "../data/minerals";
 import { UPGRADES } from "../data/upgrades";
 import { CONSUMABLES } from "../data/consumables";
 import { FUEL_PRICE_PER_UNIT, HULL_REPAIR_PRICE_PER_UNIT } from "../config";
 
 export class EconomyManager {
   private stats: PlayerStats;
+  private mineralValueCache: Map<string, number> = new Map();
 
   constructor(stats: PlayerStats) {
     this.stats = stats;
+    for (const m of MINERALS) {
+      this.mineralValueCache.set(m.id, m.value);
+    }
+  }
+
+  updateMineralPrices(depth: number): void {
+    for (const m of getMineralsAtDepth(depth)) {
+      if (!this.mineralValueCache.has(m.id)) {
+        this.mineralValueCache.set(m.id, m.value);
+      }
+    }
   }
 
   sellAllMinerals(): number {
     let total = 0;
     for (const mineralId of this.stats.cargo) {
-      const def = MINERALS.find((m) => m.id === mineralId);
-      if (def) total += def.value;
+      const value = this.mineralValueCache.get(mineralId) ?? 0;
+      total += value;
     }
     this.stats.money += total;
     this.stats.totalMoneyEarned += total;
@@ -1613,6 +1625,8 @@ export class GameScene extends Phaser.Scene {
       const shopVisible = (uiScene as any).shopOverlay?.getIsVisible?.();
       if (shopVisible) {
         uiScene.events.emit("hide-shop");
+        this.scene.resume();
+        this.nearShopLastFrame = false;
         return;
       }
 
@@ -1631,6 +1645,7 @@ export class GameScene extends Phaser.Scene {
     this.playerController.update(delta);
     this.chunkManager.update(this.playerController.chunkIndex);
     this.consumableManager.update();
+    this.economyManager.updateMineralPrices(this.playerController.currentDepth);
 
     this.checkBuildingInteraction();
     this.checkGameOver();
@@ -1705,8 +1720,10 @@ export class GameScene extends Phaser.Scene {
     ) < interactDist;
     if (nearShop && !this.nearShopLastFrame) {
       this.scene.get("UIScene").events.emit("show-shop");
+      this.scene.pause();
     } else if (!nearShop && this.nearShopLastFrame) {
       this.scene.get("UIScene").events.emit("hide-shop");
+      this.scene.resume();
     }
     this.nearShopLastFrame = nearShop;
   }
@@ -1715,7 +1732,7 @@ export class GameScene extends Phaser.Scene {
     const dead = this.stats.hull <= 0;
     const stranded =
       this.stats.fuel <= 0 &&
-      this.playerController.getGridRow() > 0 &&
+      this.playerController.getGridRow() >= 0 &&
       (this.stats.consumables["teleporter"] ?? 0) <= 0;
 
     if (dead || stranded) {
