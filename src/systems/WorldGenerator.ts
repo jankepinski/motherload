@@ -1,5 +1,5 @@
 import { SeededRandom } from "../utils/SeededRandom";
-import { getMineralsAtDepth, MineralDef } from "../data/minerals";
+import { getMineralsAtDepth, MINERALS, MineralDef } from "../data/minerals";
 import {
   WORLD_WIDTH_TILES,
   CHUNK_HEIGHT_TILES,
@@ -41,7 +41,7 @@ export class WorldGenerator {
     }
 
     this.clusterMinerals(chunk, rng);
-    this.ensureTraversablePath(chunk);
+    this.ensureTraversablePath(chunk, depthStart);
     return chunk;
   }
 
@@ -81,7 +81,13 @@ export class WorldGenerator {
 
   private pickMineral(rng: SeededRandom, depth: number): MineralDef {
     const available = getMineralsAtDepth(depth);
+    if (available.length === 0) {
+      return MINERALS[0];
+    }
     const totalWeight = available.reduce((sum, m) => sum + m.rarityWeight, 0);
+    if (totalWeight <= 0) {
+      return available[0];
+    }
     let roll = rng.next() * totalWeight;
     for (const m of available) {
       roll -= m.rarityWeight;
@@ -120,7 +126,7 @@ export class WorldGenerator {
     }
   }
 
-  private ensureTraversablePath(chunk: ChunkData): void {
+  private ensureTraversablePath(chunk: ChunkData, depthStart: number): void {
     const rows = chunk.length;
     const cols = chunk[0].length;
     const isPassable = (t: TileType) =>
@@ -151,7 +157,8 @@ export class WorldGenerator {
       const col = Math.floor(cols / 2);
       for (let r = 0; r < rows; r++) {
         if (chunk[r][col].type === TileType.Rock || chunk[r][col].type === TileType.Lava) {
-          chunk[r][col] = { type: TileType.Dirt, hardness: 0.3 + r * 0.005 };
+          const depth = depthStart + r;
+          chunk[r][col] = { type: TileType.Dirt, hardness: 0.3 + depth * 0.005 };
         }
       }
     }
