@@ -49,8 +49,9 @@ export class ChunkManager {
 
   getTileAt(worldCol: number, worldRow: number): TileType | null {
     if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
-    const chunkIndex = Math.floor(worldRow / CHUNK_HEIGHT_TILES);
-    const localRow = worldRow - chunkIndex * CHUNK_HEIGHT_TILES;
+    const rowIndex = Math.floor(worldRow);
+    const chunkIndex = Math.floor(rowIndex / CHUNK_HEIGHT_TILES);
+    const localRow = rowIndex - chunkIndex * CHUNK_HEIGHT_TILES;
     const entry = this.loadedChunks.get(chunkIndex);
     if (!entry) return null;
     return entry.data[localRow]?.[worldCol]?.type ?? null;
@@ -58,8 +59,9 @@ export class ChunkManager {
 
   getTileDataAt(worldCol: number, worldRow: number): TileData | null {
     if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
-    const chunkIndex = Math.floor(worldRow / CHUNK_HEIGHT_TILES);
-    const localRow = worldRow - chunkIndex * CHUNK_HEIGHT_TILES;
+    const rowIndex = Math.floor(worldRow);
+    const chunkIndex = Math.floor(rowIndex / CHUNK_HEIGHT_TILES);
+    const localRow = rowIndex - chunkIndex * CHUNK_HEIGHT_TILES;
     const entry = this.loadedChunks.get(chunkIndex);
     if (!entry) return null;
     return entry.data[localRow]?.[worldCol] ?? null;
@@ -67,8 +69,9 @@ export class ChunkManager {
 
   digTile(worldCol: number, worldRow: number): string | null {
     if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
-    const chunkIndex = Math.floor(worldRow / CHUNK_HEIGHT_TILES);
-    const localRow = worldRow - chunkIndex * CHUNK_HEIGHT_TILES;
+    const rowIndex = Math.floor(worldRow);
+    const chunkIndex = Math.floor(rowIndex / CHUNK_HEIGHT_TILES);
+    const localRow = rowIndex - chunkIndex * CHUNK_HEIGHT_TILES;
     const entry = this.loadedChunks.get(chunkIndex);
     if (!entry) return null;
 

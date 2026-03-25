@@ -36,6 +36,7 @@ export class PlayerController {
   /** Reserved for future surface / grounded logic (plan). */
   private isGrounded: boolean = false;
   private fallDistance: number = 0;
+  private isBelowSurface: boolean = false;
 
   constructor(scene: Phaser.Scene, stats: PlayerStats, chunkManager: ChunkManager) {
     this.scene = scene;
@@ -90,14 +91,15 @@ export class PlayerController {
       return;
     }
 
-    this.handleMovement();
+    this.handleMovement(delta);
     this.applyGravity(delta);
     this.checkLava();
     this.updateSpritePosition();
     this.updateDepthRecord();
+    this.isBelowSurface = this.gridRow >= 0;
   }
 
-  private handleMovement(): void {
+  private handleMovement(_delta: number): void {
     if (this.stats.fuel <= 0 && this.gridRow < 0) return;
 
     const engineLevel = this.stats.upgradeLevels["engine"] ?? 0;
