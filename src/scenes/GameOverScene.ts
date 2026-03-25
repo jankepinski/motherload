@@ -5,8 +5,10 @@ export class GameOverScene extends Phaser.Scene {
     super({ key: "GameOverScene" });
   }
 
-  create(data: { depth: number; money: number }): void {
+  create(data?: { depth?: number; money?: number }): void {
     const { width, height } = this.scale;
+    const depth = data?.depth ?? 0;
+    const money = data?.money ?? 0;
 
     this.add
       .text(width / 2, height / 4, "GAME OVER", {
@@ -18,7 +20,7 @@ export class GameOverScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(width / 2, height / 2 - 30, `Depth reached: ${data.depth ?? 0}m`, {
+      .text(width / 2, height / 2 - 30, `Depth reached: ${depth}m`, {
         fontSize: "28px",
         color: "#ffffff",
         fontFamily: "monospace",
@@ -26,7 +28,7 @@ export class GameOverScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(width / 2, height / 2 + 20, `Total money earned: $${data.money ?? 0}`, {
+      .text(width / 2, height / 2 + 20, `Total money earned: $${money}`, {
         fontSize: "28px",
         color: "#ffd700",
         fontFamily: "monospace",
