@@ -8,14 +8,17 @@ import {
   CHUNK_HEIGHT_TILES,
   GRAVITY,
   MOVE_SPEED,
+  MOVE_COOLDOWN_MS,
   DRILL_BASE_TIME_MS,
   FUEL_COST_MOVE,
   FUEL_COST_DRILL,
-  FUEL_COST_THRUST,
+  FUEL_COST_THRUST_PER_SEC,
   FALL_DAMAGE_PER_TILE,
-  LAVA_DAMAGE_PER_TICK,
+  LAVA_DPS,
 } from "../config";
 import { UPGRADES } from "../data/upgrades";
+
+const MAX_FALL_SPEED = TILE_SIZE * 12;
 
 export class PlayerController {
   sprite: Phaser.GameObjects.Sprite;
@@ -26,16 +29,17 @@ export class PlayerController {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<string, Phaser.Input.Keyboard.Key>;
 
-  private gridCol: number = 0;
-  private gridRow: number = -1;
-  private isDrilling: boolean = false;
-  private drillTimer: number = 0;
+  private gridCol = 0;
+  private gridRow = -1;
+  private isDrilling = false;
+  private drillTimer = 0;
   private drillTarget: { col: number; row: number } | null = null;
 
-  private velocityY: number = 0;
-  /** Reserved for future surface / grounded logic (plan). */
-  private isGrounded: boolean = false;
-  private fallDistance: number = 0;
+  private velocityY = 0;
+  private isGrounded = true;
+  private fallDistance = 0;
+  private moveCooldown = 0;
+
   constructor(scene: Phaser.Scene, stats: PlayerStats, chunkManager: ChunkManager) {
     this.scene = scene;
     this.stats = stats;
@@ -47,7 +51,7 @@ export class PlayerController {
     this.sprite = scene.add.sprite(
       this.gridCol * TILE_SIZE + TILE_SIZE / 2,
       this.gridRow * TILE_SIZE + TILE_SIZE / 2,
-      "player",
+      "player"
     );
     this.sprite.setDepth(10);
 
@@ -76,11 +80,16 @@ export class PlayerController {
     return this.gridRow;
   }
 
+  getIsGrounded(): boolean {
+    return this.isGrounded;
+  }
+
   teleportToSurface(): void {
     this.gridRow = -1;
     this.gridCol = Math.floor(WORLD_WIDTH_TILES / 2);
     this.velocityY = 0;
     this.fallDistance = 0;
+    this.isGrounded = true;
   }
 
   update(delta: number): void {
@@ -89,14 +98,18 @@ export class PlayerController {
       return;
     }
 
+    if (this.moveCooldown > 0) {
+      this.moveCooldown -= delta;
+    }
+
     this.handleMovement(delta);
     this.applyGravity(delta);
-    this.checkLava();
+    this.checkLava(delta);
     this.updateSpritePosition();
     this.updateDepthRecord();
   }
 
-  private handleMovement(_delta: number): void {
+  private handleMovement(delta: number): void {
     if (this.stats.fuel <= 0 && this.gridRow < 0) return;
 
     const engineLevel = this.stats.upgradeLevels["engine"] ?? 0;
@@ -107,28 +120,34 @@ export class PlayerController {
     const upPressed = this.cursors.up.isDown || this.wasd.up.isDown;
     const downPressed = this.cursors.down.isDown || this.wasd.down.isDown;
 
-    if (leftPressed && this.stats.fuel > 0) {
-      const targetCol = this.gridCol - 1;
-      if (targetCol >= 0 && this.canMoveTo(targetCol, this.gridRow)) {
-        this.gridCol = targetCol;
-        this.stats.fuel -= FUEL_COST_MOVE;
-      }
-    } else if (rightPressed && this.stats.fuel > 0) {
-      const targetCol = this.gridCol + 1;
-      if (targetCol < WORLD_WIDTH_TILES && this.canMoveTo(targetCol, this.gridRow)) {
-        this.gridCol = targetCol;
-        this.stats.fuel -= FUEL_COST_MOVE;
+    if (this.moveCooldown <= 0 && this.stats.fuel > 0) {
+      const cooldown = MOVE_COOLDOWN_MS / engineEffect;
+
+      if (leftPressed) {
+        const targetCol = this.gridCol - 1;
+        if (targetCol >= 0 && this.canMoveTo(targetCol, this.gridRow)) {
+          this.gridCol = targetCol;
+          this.stats.fuel -= FUEL_COST_MOVE;
+          this.moveCooldown = cooldown;
+        }
+      } else if (rightPressed) {
+        const targetCol = this.gridCol + 1;
+        if (targetCol < WORLD_WIDTH_TILES && this.canMoveTo(targetCol, this.gridRow)) {
+          this.gridCol = targetCol;
+          this.stats.fuel -= FUEL_COST_MOVE;
+          this.moveCooldown = cooldown;
+        }
       }
     }
 
     if (upPressed && this.stats.fuel > 0) {
       this.velocityY = -MOVE_SPEED * engineEffect;
-      this.stats.fuel -= FUEL_COST_THRUST;
+      this.stats.fuel -= FUEL_COST_THRUST_PER_SEC * (delta / 1000);
       this.fallDistance = 0;
     }
 
-    if (downPressed) {
-      const targetRow = this.gridRow + 1;
+    if (downPressed && this.isGrounded) {
+      const targetRow = Math.floor(this.gridRow) + 1;
       if (targetRow >= 0) {
         const tileType = this.chunkManager.getTileAt(this.gridCol, targetRow);
         if (tileType !== null && tileType !== TileType.Empty) {
@@ -139,28 +158,67 @@ export class PlayerController {
   }
 
   private applyGravity(delta: number): void {
-    const tileBelow = this.chunkManager.getTileAt(this.gridCol, this.gridRow + 1);
-    const groundBelow = tileBelow !== null && tileBelow !== TileType.Empty;
+    const dt = delta / 1000;
 
     if (this.gridRow < -1) {
-      this.velocityY += GRAVITY * (delta / 1000);
-      this.gridRow += (this.velocityY * (delta / 1000)) / TILE_SIZE;
+      this.velocityY += GRAVITY * dt;
+      this.velocityY = Math.min(this.velocityY, MAX_FALL_SPEED);
+      const proposedRow = this.gridRow + (this.velocityY * dt) / TILE_SIZE;
 
-      if (this.gridRow >= -1 && groundBelow) {
-        this.gridRow = -1;
-        this.land();
+      if (proposedRow >= -1) {
+        const tileBelow = this.chunkManager.getTileAt(this.gridCol, 0);
+        const groundBelow = tileBelow !== null && tileBelow !== TileType.Empty;
+        if (groundBelow) {
+          this.gridRow = -1;
+          this.land();
+        } else {
+          this.gridRow = proposedRow;
+        }
+      } else {
+        this.gridRow = proposedRow;
       }
-    } else if (!groundBelow) {
-      this.velocityY += GRAVITY * (delta / 1000);
-      const rowDelta = (this.velocityY * (delta / 1000)) / TILE_SIZE;
-      this.gridRow += rowDelta;
-      this.fallDistance += Math.abs(rowDelta);
+      return;
+    }
+
+    const currentIntRow = Math.floor(this.gridRow);
+    const tileBelow = this.chunkManager.getTileAt(this.gridCol, currentIntRow + 1);
+    const groundBelow = tileBelow !== null && tileBelow !== TileType.Empty;
+
+    if (groundBelow && this.velocityY >= 0) {
+      if (this.gridRow !== currentIntRow) {
+        this.gridRow = currentIntRow;
+      }
+      if (this.velocityY > 0 || this.fallDistance > 0) {
+        this.land();
+      } else {
+        this.isGrounded = true;
+        this.velocityY = 0;
+      }
+      return;
+    }
+
+    if (!groundBelow || this.velocityY < 0) {
+      this.velocityY += GRAVITY * dt;
+      this.velocityY = Math.min(this.velocityY, MAX_FALL_SPEED);
+      const rowDelta = (this.velocityY * dt) / TILE_SIZE;
+      const proposedRow = this.gridRow + rowDelta;
       this.isGrounded = false;
-    } else if (this.velocityY > 0) {
-      this.land();
-    } else {
-      this.isGrounded = true;
-      this.velocityY = 0;
+
+      if (this.velocityY > 0) {
+        const startRow = currentIntRow + 1;
+        const endRow = Math.floor(proposedRow) + 1;
+        for (let checkRow = startRow; checkRow <= endRow; checkRow++) {
+          const tile = this.chunkManager.getTileAt(this.gridCol, checkRow);
+          if (tile !== null && tile !== TileType.Empty) {
+            this.gridRow = checkRow - 1;
+            this.land();
+            return;
+          }
+        }
+        this.fallDistance += Math.abs(rowDelta);
+      }
+
+      this.gridRow = proposedRow;
     }
   }
 
@@ -220,21 +278,30 @@ export class PlayerController {
     this.drillTarget = null;
     this.velocityY = 0;
     this.fallDistance = 0;
+    this.isGrounded = true;
   }
 
   private canMoveTo(col: number, row: number): boolean {
     if (row < 0) return true;
-    const tile = this.chunkManager.getTileAt(col, row);
-    return tile === TileType.Empty || tile === null;
+    const floorRow = Math.floor(row);
+    const tile = this.chunkManager.getTileAt(col, floorRow);
+    if (tile !== TileType.Empty && tile !== null) return false;
+
+    const ceilRow = Math.ceil(row);
+    if (ceilRow !== floorRow) {
+      const tile2 = this.chunkManager.getTileAt(col, ceilRow);
+      if (tile2 !== TileType.Empty && tile2 !== null) return false;
+    }
+    return true;
   }
 
-  private checkLava(): void {
+  private checkLava(delta: number): void {
     if (this.gridRow < 0) return;
     const tile = this.chunkManager.getTileAt(this.gridCol, Math.floor(this.gridRow));
     if (tile === TileType.Lava) {
       const radiatorLevel = this.stats.upgradeLevels["radiator"] ?? 0;
       const radiatorEffect = UPGRADES.find((u) => u.id === "radiator")!.effectAtLevel(radiatorLevel);
-      this.stats.hull -= LAVA_DAMAGE_PER_TICK * radiatorEffect;
+      this.stats.hull -= LAVA_DPS * radiatorEffect * (delta / 1000);
     }
   }
 

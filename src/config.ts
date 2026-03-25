@@ -8,18 +8,20 @@ export const WORLD_SEED = 42;
 export const GRAVITY = 400;
 export const THRUST_FORCE = -500;
 export const MOVE_SPEED = 200;
+export const MOVE_COOLDOWN_MS = 120;
 export const DRILL_BASE_TIME_MS = 400;
 
 export const FUEL_MAX_BASE = 100;
-export const FUEL_COST_MOVE = 0.1;
-export const FUEL_COST_DRILL = 0.3;
-export const FUEL_COST_THRUST = 0.5;
+export const FUEL_COST_MOVE = 0.3;
+export const FUEL_COST_DRILL = 0.5;
+export const FUEL_COST_THRUST_PER_SEC = 12;
 export const FUEL_PRICE_PER_UNIT = 1;
 
 export const HULL_MAX_BASE = 100;
 export const HULL_REPAIR_PRICE_PER_UNIT = 2;
 export const FALL_DAMAGE_PER_TILE = 5;
-export const LAVA_DAMAGE_PER_TICK = 10;
+export const LAVA_DPS = 20;
+export const STRANDED_HULL_DPS = 1;
 
 export const CARGO_BASE_CAPACITY = 6;
 

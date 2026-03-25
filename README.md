@@ -16,13 +16,14 @@ Open the URL shown in terminal (usually http://localhost:5173).
 | Key | Action |
 |-----|--------|
 | Arrow keys / WASD | Move |
-| Down / S | Drill |
-| Up / W | Thrust (uses fuel) |
-| 1 | Dynamite |
-| 2 | C4 |
-| 3 | Quantum Teleporter |
-| 4 | Repair Nanobots |
-| ESC | Pause (closes upgrade shop when open) |
+| Down / S | Drill into tile below |
+| Up / W | Thrust upward (uses fuel) |
+| E | Interact with buildings (refuel, sell, shop) |
+| 1 | Dynamite (3x3 blast) |
+| 2 | C4 (5x5 blast) |
+| 3 | Quantum Teleporter (return to surface) |
+| 4 | Repair Nanobots (restore hull) |
+| ESC | Pause / close shop |
 
 ## Tech Stack
 
