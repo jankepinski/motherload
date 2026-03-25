@@ -3,6 +3,7 @@ import { PlayerStats } from "../entities/Player";
 import { PlayerController } from "./PlayerController";
 import { ChunkManager } from "./ChunkManager";
 import { Explosion } from "../entities/Explosion";
+import { TileType } from "./WorldGenerator";
 
 export class ConsumableManager {
   private scene: Phaser.Scene;
@@ -37,11 +38,25 @@ export class ConsumableManager {
     if (Phaser.Input.Keyboard.JustDown(this.keys["4"])) this.useNanobots();
   }
 
+  private countMineralsInBlast(centerCol: number, centerRow: number, radius: number): number {
+    let n = 0;
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        const d = this.chunkManager.getTileDataAt(centerCol + dc, centerRow + dr);
+        if (d?.type === TileType.Mineral) n++;
+      }
+    }
+    return n;
+  }
+
   private useDynamite(): void {
     if ((this.stats.consumables["dynamite"] ?? 0) <= 0) return;
-    this.stats.consumables["dynamite"]--;
     const col = this.playerController.getGridCol();
     const row = Math.floor(this.playerController.getGridRow());
+    const free = this.stats.cargoCapacity - this.stats.cargo.length;
+    const mineralsInBlast = this.countMineralsInBlast(col, row, 1);
+    if (mineralsInBlast > free) return;
+    this.stats.consumables["dynamite"]--;
     const minerals = this.chunkManager.destroyTilesInRadius(col, row, 1);
     this.collectMinerals(minerals);
     Explosion.create(this.scene, col, row, 1);
@@ -49,9 +64,12 @@ export class ConsumableManager {
 
   private useC4(): void {
     if ((this.stats.consumables["c4"] ?? 0) <= 0) return;
-    this.stats.consumables["c4"]--;
     const col = this.playerController.getGridCol();
     const row = Math.floor(this.playerController.getGridRow());
+    const free = this.stats.cargoCapacity - this.stats.cargo.length;
+    const mineralsInBlast = this.countMineralsInBlast(col, row, 2);
+    if (mineralsInBlast > free) return;
+    this.stats.consumables["c4"]--;
     const minerals = this.chunkManager.destroyTilesInRadius(col, row, 2);
     this.collectMinerals(minerals);
     Explosion.create(this.scene, col, row, 2);
