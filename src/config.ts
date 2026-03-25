@@ -6,15 +6,15 @@ export const ACTIVE_CHUNKS_BELOW = 2;
 export const WORLD_SEED = 42;
 
 export const GRAVITY = 400;
-export const THRUST_FORCE = -500;
 export const HORIZONTAL_SPEED = 220;
-export const THRUST_SPEED = 260;
-export const DRILL_BASE_TIME_MS = 400;
+export const THRUST_ACCEL = 800;
+export const MAX_RISE_SPEED = 350;
+export const DRILL_BASE_TIME_MS = 500;
+export const DRILL_DEPTH_SCALE = 0.003;
 export const SNAP_SPEED = 600;
 
 export const FUEL_MAX_BASE = 100;
-export const FUEL_DRAIN_PER_SEC = 1.5;
-export const FUEL_THRUST_EXTRA_PER_SEC = 6;
+export const FUEL_DRAIN_PER_SEC = 2.0;
 export const FUEL_PRICE_PER_UNIT = 1;
 
 export const HULL_MAX_BASE = 100;

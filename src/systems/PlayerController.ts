@@ -8,11 +8,12 @@ import {
   CHUNK_HEIGHT_TILES,
   GRAVITY,
   HORIZONTAL_SPEED,
-  THRUST_SPEED,
+  THRUST_ACCEL,
+  MAX_RISE_SPEED,
   SNAP_SPEED,
   DRILL_BASE_TIME_MS,
+  DRILL_DEPTH_SCALE,
   FUEL_DRAIN_PER_SEC,
-  FUEL_THRUST_EXTRA_PER_SEC,
   FALL_DAMAGE_PER_TILE,
   LAVA_DPS,
 } from "../config";
@@ -126,16 +127,10 @@ export class PlayerController {
 
   private drainFuel(delta: number): void {
     if (this.stats.fuel <= 0) return;
-    const dt = delta / 1000;
-    const upPressed = this.cursors.up.isDown || this.wasd.up.isDown;
-    let rate = FUEL_DRAIN_PER_SEC;
-    if (upPressed) rate += FUEL_THRUST_EXTRA_PER_SEC;
-    this.stats.fuel = Math.max(0, this.stats.fuel - rate * dt);
+    this.stats.fuel = Math.max(0, this.stats.fuel - FUEL_DRAIN_PER_SEC * (delta / 1000));
   }
 
   private handleMovement(delta: number): void {
-    if (this.stats.fuel <= 0 && this.gridRow < 0) return;
-
     const dt = delta / 1000;
     const engineLevel = this.stats.upgradeLevels["engine"] ?? 0;
     const engineEffect = UPGRADES.find((u) => u.id === "engine")!.effectAtLevel(engineLevel);
@@ -147,23 +142,22 @@ export class PlayerController {
 
     const speed = HORIZONTAL_SPEED * engineEffect;
 
-    if (this.stats.fuel > 0) {
-      if (leftPressed) {
-        this.posX -= speed * dt;
-      } else if (rightPressed) {
-        this.posX += speed * dt;
-      }
+    if (leftPressed) {
+      this.posX -= speed * dt;
+    } else if (rightPressed) {
+      this.posX += speed * dt;
     }
 
     this.resolveHorizontalCollision();
 
     if (upPressed && this.stats.fuel > 0) {
-      this.velocityY = -THRUST_SPEED * engineEffect;
+      this.velocityY -= THRUST_ACCEL * engineEffect * dt;
+      this.velocityY = Math.max(this.velocityY, -MAX_RISE_SPEED * engineEffect);
       this.fallDistance = 0;
     }
 
     if (downPressed && this.isGrounded) {
-      this.tryInitDrill();
+      this.tryInitDrill(leftPressed, rightPressed);
     }
   }
 
@@ -206,17 +200,34 @@ export class PlayerController {
     this.posX = Phaser.Math.Clamp(this.posX, PLAYER_HALF_W, WORLD_WIDTH_PX - PLAYER_HALF_W);
   }
 
-  private tryInitDrill(): void {
+  private tryInitDrill(leftHeld: boolean, rightHeld: boolean): void {
     if (this.stats.fuel <= 0) return;
     const col = Math.floor(this.posX / TILE_SIZE);
-    const targetRow = Math.floor(this.gridRow) + 1;
+    const currentRow = Math.floor(this.gridRow);
+
+    let targetCol: number;
+    let targetRow: number;
+
+    if (leftHeld) {
+      targetCol = col - 1;
+      targetRow = currentRow;
+    } else if (rightHeld) {
+      targetCol = col + 1;
+      targetRow = currentRow;
+    } else {
+      targetCol = col;
+      targetRow = currentRow + 1;
+    }
+
+    if (targetCol < 0 || targetCol >= WORLD_WIDTH_TILES) return;
     if (targetRow < 0) return;
-    const tileType = this.chunkManager.getTileAt(col, targetRow);
+
+    const tileType = this.chunkManager.getTileAt(targetCol, targetRow);
     if (tileType === null || tileType === TileType.Empty) return;
 
     this.isSnapping = true;
-    this.snapTargetX = colCenterX(col);
-    this.snapDrillCol = col;
+    this.snapTargetX = colCenterX(targetCol);
+    this.snapDrillCol = targetCol;
     this.snapDrillRow = targetRow;
   }
 
@@ -321,12 +332,11 @@ export class PlayerController {
     this.isDrilling = true;
     this.drillTarget = { col, row };
 
-    const tileData = this.chunkManager.getTileDataAt(col, row);
+    const depth = Math.max(0, row);
     const drillLevel = this.stats.upgradeLevels["drill"] ?? 0;
     const drillEffect = UPGRADES.find((u) => u.id === "drill")!.effectAtLevel(drillLevel);
-    const hardness = tileData?.hardness ?? 1;
 
-    this.drillTimer = (DRILL_BASE_TIME_MS * hardness) / drillEffect;
+    this.drillTimer = (DRILL_BASE_TIME_MS * (1 + depth * DRILL_DEPTH_SCALE)) / drillEffect;
 
     const tileSprite = this.chunkManager.getTileSpriteAt(col, row);
     if (tileSprite) {
