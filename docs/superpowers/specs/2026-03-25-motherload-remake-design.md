@@ -88,7 +88,7 @@ The player is a mining pod controlled with arrow keys or WASD.
 - Falling from height damages hull (proportional to fall distance).
 - Lava tiles damage hull on contact (reduced by radiator upgrade).
 - Hull reaches zero → game over.
-- Repair at the surface shop or use repair nanobots consumable.
+- Repair at the fuel station or use repair nanobots consumable.
 
 ---
 
