@@ -1,11 +1,6 @@
 import Phaser from "phaser";
 import { TILE_SIZE } from "../config";
-import { MINERALS } from "../data/minerals";
-
-const PROCEDURAL_COLORS = [
-  0x4b0082, 0x9400d3, 0xff1493, 0x00ff7f, 0xffa500,
-  0x1e90ff, 0xdc143c, 0x7cfc00, 0xf0e68c, 0xe6e6fa,
-];
+import { MINERALS, PROCEDURAL_MINERAL_COLORS } from "../data/minerals";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -29,8 +24,8 @@ export class BootScene extends Phaser.Scene {
       this.generateTileTexture(g, `mineral_${mineral.id}`, mineral.color);
     }
 
-    for (let i = 0; i < PROCEDURAL_COLORS.length; i++) {
-      this.generateTileTexture(g, `mineral_proc_${i}`, PROCEDURAL_COLORS[i]);
+    for (let i = 0; i < PROCEDURAL_MINERAL_COLORS.length; i++) {
+      this.generateTileTexture(g, `mineral_proc_${i}`, PROCEDURAL_MINERAL_COLORS[i]);
     }
 
     this.generateTileTexture(g, "player", 0xff6600, 24, 28);

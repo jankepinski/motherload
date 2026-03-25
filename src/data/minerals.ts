@@ -24,10 +24,11 @@ const PROCEDURAL_NAMES = [
   "Obsidianite", "Nebuline", "Cosmium", "Voidstone", "Quasarium",
   "Starflux", "Darkmatter", "Celestium", "Infinitium", "Eternium",
 ];
-const PROCEDURAL_COLORS = [
+/** Shared with BootScene for `mineral_proc_*` texture keys. */
+export const PROCEDURAL_MINERAL_COLORS = [
   0x4b0082, 0x9400d3, 0xff1493, 0x00ff7f, 0xffa500,
   0x1e90ff, 0xdc143c, 0x7cfc00, 0xf0e68c, 0xe6e6fa,
-];
+] as const;
 
 export function getMineralsAtDepth(depth: number): MineralDef[] {
   const base = MINERALS.filter((m) => depth >= m.minDepth);
@@ -41,7 +42,7 @@ export function getMineralsAtDepth(depth: number): MineralDef[] {
           name: PROCEDURAL_NAMES[i],
           value: 15000 * Math.pow(2, i),
           minDepth: 2500 + i * 500,
-          color: PROCEDURAL_COLORS[i],
+          color: PROCEDURAL_MINERAL_COLORS[i],
           rarityWeight: Math.max(1, 3 - i * 0.2),
         });
       }
