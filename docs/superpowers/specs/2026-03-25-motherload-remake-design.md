@@ -99,7 +99,8 @@ Three buildings on the surface, interacted with by landing on them.
 ### Fuel Station
 
 - Refuels the player. Costs money per unit of fuel.
-- Flat fuel price (does not scale with depth or progression).
+- Also repairs hull. Costs money per unit of hull restored.
+- Flat fuel and repair prices (do not scale with depth or progression).
 
 ### Mineral Shop
 
@@ -195,7 +196,7 @@ Each chunk is seeded deterministically: `seed + chunkIndex`. Revisiting a depth 
    - ~0–5% lava (from depth 500+)
    - ~2–5% natural air cavities
 3. Post-processing: cluster minerals into veins of 2–4 adjacent tiles of the same type.
-4. Validation: ensure no chunk is fully impassable — at least one traversable path exists.
+4. Validation: ensure a top-to-bottom path exists through each chunk (vertically connected empty, dirt, or mineral tiles — no full rock/lava walls spanning the entire width). The player digs downward, so the path only needs to be 1 tile wide and can require drilling through dirt/mineral tiles.
 
 ### Chunk State Persistence
 
