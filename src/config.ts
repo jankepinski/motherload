@@ -1,0 +1,32 @@
+export const TILE_SIZE = 32;
+export const WORLD_WIDTH_TILES = 60;
+export const CHUNK_HEIGHT_TILES = 16;
+export const ACTIVE_CHUNKS_ABOVE = 2;
+export const ACTIVE_CHUNKS_BELOW = 2;
+export const WORLD_SEED = 42;
+
+export const GRAVITY = 400;
+export const THRUST_FORCE = -500;
+export const MOVE_SPEED = 200;
+export const DRILL_BASE_TIME_MS = 400;
+
+export const FUEL_MAX_BASE = 100;
+export const FUEL_COST_MOVE = 0.1;
+export const FUEL_COST_DRILL = 0.3;
+export const FUEL_COST_THRUST = 0.5;
+export const FUEL_PRICE_PER_UNIT = 1;
+
+export const HULL_MAX_BASE = 100;
+export const HULL_REPAIR_PRICE_PER_UNIT = 2;
+export const FALL_DAMAGE_PER_TILE = 5;
+export const LAVA_DAMAGE_PER_TICK = 10;
+
+export const CARGO_BASE_CAPACITY = 6;
+
+export const STARTING_MONEY = 50;
+
+export const DEPTH_LAVA_START = 500;
+
+export const UPGRADE_COST_BASE = 100;
+export const UPGRADE_COST_EXPONENT = 1.8;
+export const UPGRADE_MAX_LEVEL = 10;
