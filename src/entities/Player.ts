@@ -14,6 +14,8 @@ export interface PlayerStats {
   cargoCapacity: number;
   cargo: string[];
   totalMoneyEarned: number;
+  /** Current depth in metres (tile rows below surface). */
+  depthMeters: number;
   maxDepthReached: number;
 
   upgradeLevels: Record<string, number>;
@@ -31,6 +33,7 @@ export function createInitialStats(): PlayerStats {
     cargoCapacity: CARGO_BASE_CAPACITY,
     cargo: [],
     totalMoneyEarned: 0,
+    depthMeters: 0,
     maxDepthReached: 0,
     upgradeLevels: {
       drill: 0,

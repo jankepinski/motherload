@@ -67,6 +67,16 @@ export class ChunkManager {
     return entry.data[localRow]?.[worldCol] ?? null;
   }
 
+  getTileSpriteAt(worldCol: number, worldRow: number): Phaser.GameObjects.Sprite | null {
+    if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
+    const rowIndex = Math.floor(worldRow);
+    const chunkIndex = Math.floor(rowIndex / CHUNK_HEIGHT_TILES);
+    const localRow = rowIndex - chunkIndex * CHUNK_HEIGHT_TILES;
+    const entry = this.loadedChunks.get(chunkIndex);
+    if (!entry) return null;
+    return entry.sprites[localRow]?.[worldCol] ?? null;
+  }
+
   digTile(worldCol: number, worldRow: number): string | null {
     if (worldRow < 0 || worldCol < 0 || worldCol >= WORLD_WIDTH_TILES) return null;
     const rowIndex = Math.floor(worldRow);

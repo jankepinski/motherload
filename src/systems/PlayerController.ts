@@ -36,8 +36,6 @@ export class PlayerController {
   /** Reserved for future surface / grounded logic (plan). */
   private isGrounded: boolean = false;
   private fallDistance: number = 0;
-  private isBelowSurface: boolean = false;
-
   constructor(scene: Phaser.Scene, stats: PlayerStats, chunkManager: ChunkManager) {
     this.scene = scene;
     this.stats = stats;
@@ -96,7 +94,6 @@ export class PlayerController {
     this.checkLava();
     this.updateSpritePosition();
     this.updateDepthRecord();
-    this.isBelowSurface = this.gridRow >= 0;
   }
 
   private handleMovement(_delta: number): void {
@@ -191,6 +188,14 @@ export class PlayerController {
 
     this.drillTimer = (DRILL_BASE_TIME_MS * hardness) / drillEffect;
     this.stats.fuel -= FUEL_COST_DRILL;
+
+    const tileSprite = this.chunkManager.getTileSpriteAt(col, row);
+    if (tileSprite) {
+      tileSprite.setTint(0xffffff);
+      this.scene.time.delayedCall(120, () => {
+        tileSprite.clearTint();
+      });
+    }
   }
 
   private updateDrilling(delta: number): void {
@@ -239,6 +244,7 @@ export class PlayerController {
   }
 
   private updateDepthRecord(): void {
+    this.stats.depthMeters = Math.floor(this.currentDepth);
     if (this.currentDepth > this.stats.maxDepthReached) {
       this.stats.maxDepthReached = this.currentDepth;
     }
