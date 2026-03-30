@@ -10,7 +10,6 @@ import {
   HORIZONTAL_SPEED,
   THRUST_ACCEL,
   MAX_RISE_SPEED,
-  SNAP_SPEED,
   DRILL_BASE_TIME_MS,
   DRILL_DEPTH_SCALE,
   FUEL_DRAIN_PER_SEC,
@@ -23,6 +22,7 @@ const MAX_FALL_SPEED = TILE_SIZE * 12;
 const WORLD_WIDTH_PX = WORLD_WIDTH_TILES * TILE_SIZE;
 const HALF_TILE = TILE_SIZE / 2;
 const PLAYER_HALF_W = 12;
+const PLAYER_HALF_H = 13;
 
 function colCenterX(col: number): number {
   return col * TILE_SIZE + HALF_TILE;
@@ -45,13 +45,11 @@ export class PlayerController {
   private fallDistance = 0;
 
   private isDrilling = false;
-  private drillTimer = 0;
   private drillTarget: { col: number; row: number } | null = null;
-
-  private isSnapping = false;
-  private snapTargetX = 0;
-  private snapDrillCol = 0;
-  private snapDrillRow = 0;
+  private drillStartX = 0;
+  private drillStartRow = 0;
+  private drillDuration = 0;
+  private drillElapsed = 0;
 
   constructor(scene: Phaser.Scene, stats: PlayerStats, chunkManager: ChunkManager) {
     this.scene = scene;
@@ -100,17 +98,11 @@ export class PlayerController {
     this.velocityY = 0;
     this.fallDistance = 0;
     this.isGrounded = true;
-    this.isSnapping = false;
+    this.isDrilling = false;
   }
 
   update(delta: number): void {
     this.drainFuel(delta);
-
-    if (this.isSnapping) {
-      this.updateSnap(delta);
-      this.updateSpritePosition();
-      return;
-    }
 
     if (this.isDrilling) {
       this.updateDrilling(delta);
@@ -128,6 +120,15 @@ export class PlayerController {
   private drainFuel(delta: number): void {
     if (this.stats.fuel <= 0) return;
     this.stats.fuel = Math.max(0, this.stats.fuel - FUEL_DRAIN_PER_SEC * (delta / 1000));
+  }
+
+  private getOccupiedRows(): number[] {
+    const centerY = this.gridRow * TILE_SIZE + HALF_TILE;
+    const topRow = Math.floor((centerY - PLAYER_HALF_H) / TILE_SIZE);
+    const bottomRow = Math.floor((centerY + PLAYER_HALF_H - 0.01) / TILE_SIZE);
+    const rows: number[] = [topRow];
+    if (bottomRow !== topRow) rows.push(bottomRow);
+    return rows;
   }
 
   private handleMovement(delta: number): void {
@@ -148,7 +149,24 @@ export class PlayerController {
       this.posX += speed * dt;
     }
 
-    this.resolveHorizontalCollision();
+    const blocked = this.resolveHorizontalCollision();
+
+    if (blocked && this.isGrounded && this.gridRow >= 0 && this.stats.fuel > 0) {
+      const col = Math.floor(this.posX / TILE_SIZE);
+      const currentRow = Math.floor(this.gridRow);
+      let drillCol = -1;
+
+      if (leftPressed) drillCol = col - 1;
+      else if (rightPressed) drillCol = col + 1;
+
+      if (drillCol >= 0 && drillCol < WORLD_WIDTH_TILES) {
+        const tile = this.chunkManager.getTileAt(drillCol, currentRow);
+        if (tile !== null && tile !== TileType.Empty) {
+          this.startDrilling(drillCol, currentRow);
+          return;
+        }
+      }
+    }
 
     if (upPressed && this.stats.fuel > 0) {
       this.velocityY -= THRUST_ACCEL * engineEffect * dt;
@@ -161,15 +179,13 @@ export class PlayerController {
     }
   }
 
-  private resolveHorizontalCollision(): void {
+  private resolveHorizontalCollision(): boolean {
     this.posX = Phaser.Math.Clamp(this.posX, PLAYER_HALF_W, WORLD_WIDTH_PX - PLAYER_HALF_W);
 
-    if (this.gridRow < 0) return;
+    if (this.gridRow < 0) return false;
 
-    const floorRow = Math.floor(this.gridRow);
-    const rows = [floorRow];
-    const ceilRow = Math.ceil(this.gridRow);
-    if (ceilRow !== floorRow) rows.push(ceilRow);
+    let wasBlocked = false;
+    const rows = this.getOccupiedRows();
 
     const leftEdge = this.posX - PLAYER_HALF_W;
     const rightEdge = this.posX + PLAYER_HALF_W;
@@ -182,6 +198,7 @@ export class PlayerController {
         const tile = this.chunkManager.getTileAt(leftCol, r);
         if (tile !== null && tile !== TileType.Empty) {
           this.posX = (leftCol + 1) * TILE_SIZE + PLAYER_HALF_W;
+          wasBlocked = true;
           break;
         }
       }
@@ -192,12 +209,14 @@ export class PlayerController {
         const tile = this.chunkManager.getTileAt(rightCol, r);
         if (tile !== null && tile !== TileType.Empty) {
           this.posX = rightCol * TILE_SIZE - PLAYER_HALF_W;
+          wasBlocked = true;
           break;
         }
       }
     }
 
     this.posX = Phaser.Math.Clamp(this.posX, PLAYER_HALF_W, WORLD_WIDTH_PX - PLAYER_HALF_W);
+    return wasBlocked;
   }
 
   private tryInitDrill(leftHeld: boolean, rightHeld: boolean): void {
@@ -225,28 +244,7 @@ export class PlayerController {
     const tileType = this.chunkManager.getTileAt(targetCol, targetRow);
     if (tileType === null || tileType === TileType.Empty) return;
 
-    this.isSnapping = true;
-    this.snapTargetX = colCenterX(targetCol);
-    this.snapDrillCol = targetCol;
-    this.snapDrillRow = targetRow;
-  }
-
-  private updateSnap(delta: number): void {
-    const diff = this.snapTargetX - this.posX;
-    if (Math.abs(diff) < 1) {
-      this.posX = this.snapTargetX;
-      this.isSnapping = false;
-      this.startDrilling(this.snapDrillCol, this.snapDrillRow);
-      return;
-    }
-    const move = SNAP_SPEED * (delta / 1000) * Math.sign(diff);
-    if (Math.abs(move) >= Math.abs(diff)) {
-      this.posX = this.snapTargetX;
-      this.isSnapping = false;
-      this.startDrilling(this.snapDrillCol, this.snapDrillRow);
-    } else {
-      this.posX += move;
-    }
+    this.startDrilling(targetCol, targetRow);
   }
 
   private applyGravity(delta: number): void {
@@ -311,6 +309,19 @@ export class PlayerController {
         this.fallDistance += Math.abs(rowDelta);
       }
 
+      if (this.velocityY < 0) {
+        const proposedCenterY = proposedRow * TILE_SIZE + HALF_TILE;
+        const headRow = Math.floor((proposedCenterY - PLAYER_HALF_H) / TILE_SIZE);
+        if (headRow >= 0) {
+          const tile = this.chunkManager.getTileAt(col, headRow);
+          if (tile !== null && tile !== TileType.Empty) {
+            this.gridRow = headRow + 1;
+            this.velocityY = 0;
+            return;
+          }
+        }
+      }
+
       this.gridRow = proposedRow;
     }
   }
@@ -331,12 +342,15 @@ export class PlayerController {
     if (this.stats.fuel <= 0) return;
     this.isDrilling = true;
     this.drillTarget = { col, row };
+    this.drillStartX = this.posX;
+    this.drillStartRow = this.gridRow;
+    this.drillElapsed = 0;
 
     const depth = Math.max(0, row);
     const drillLevel = this.stats.upgradeLevels["drill"] ?? 0;
     const drillEffect = UPGRADES.find((u) => u.id === "drill")!.effectAtLevel(drillLevel);
 
-    this.drillTimer = (DRILL_BASE_TIME_MS * (1 + depth * DRILL_DEPTH_SCALE)) / drillEffect;
+    this.drillDuration = (DRILL_BASE_TIME_MS * (1 + depth * DRILL_DEPTH_SCALE)) / drillEffect;
 
     const tileSprite = this.chunkManager.getTileSpriteAt(col, row);
     if (tileSprite) {
@@ -348,8 +362,13 @@ export class PlayerController {
   }
 
   private updateDrilling(delta: number): void {
-    this.drillTimer -= delta;
-    if (this.drillTimer <= 0) {
+    if (!this.drillTarget) return;
+    this.drillElapsed += delta;
+    const t = Math.min(1, this.drillElapsed / this.drillDuration);
+    const targetX = colCenterX(this.drillTarget.col);
+    this.posX = this.drillStartX + (targetX - this.drillStartX) * t;
+    this.gridRow = this.drillStartRow + (this.drillTarget.row - this.drillStartRow) * t;
+    if (t >= 1) {
       this.completeDrill();
     }
   }

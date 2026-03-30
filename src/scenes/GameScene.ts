@@ -4,7 +4,7 @@ import { PlayerController } from "../systems/PlayerController";
 import { EconomyManager } from "../systems/EconomyManager";
 import { ConsumableManager } from "../systems/ConsumableManager";
 import { createInitialStats, PlayerStats } from "../entities/Player";
-import { TILE_SIZE, WORLD_WIDTH_TILES, STRANDED_HULL_DPS } from "../config";
+import { TILE_SIZE, WORLD_WIDTH_TILES } from "../config";
 import type { UIScene } from "./UIScene";
 
 export class GameScene extends Phaser.Scene {
@@ -106,7 +106,6 @@ export class GameScene extends Phaser.Scene {
 
     this.updateBuildingPrompts();
     this.handleBuildingInteraction();
-    this.checkStrandedDrain(delta);
     this.checkGameOver();
   }
 
@@ -274,18 +273,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private checkStrandedDrain(delta: number): void {
-    if (
-      this.stats.fuel <= 0 &&
-      this.playerController.getGridRow() >= 0 &&
-      (this.stats.consumables["teleporter"] ?? 0) <= 0
-    ) {
-      this.stats.hull -= STRANDED_HULL_DPS * (delta / 1000);
-    }
-  }
-
   private checkGameOver(): void {
-    if (this.stats.hull <= 0) {
+    if (this.stats.hull <= 0 || this.stats.fuel <= 0) {
       this.scene.stop("UIScene");
       this.scene.start("GameOverScene", {
         depth: this.stats.maxDepthReached,

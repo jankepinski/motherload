@@ -52,7 +52,7 @@ export const UPGRADES: UpgradeDef[] = [
     description: "More mineral slots",
     maxLevel: UPGRADE_MAX_LEVEL,
     costAtLevel: standardCost,
-    effectAtLevel: (level) => Math.floor(6 + level * 2),
+    effectAtLevel: (level) => Math.floor(6 + Math.pow(level, 2.5)),
   },
   {
     id: "radiator",
